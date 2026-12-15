@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Koratti · app.koratti.com.co
 
-## Getting Started
+Tablero de ventas de Koratti. Next.js 16 (App Router), Supabase Auth y Postgres de Supabase, desplegado en Vercel.
 
-First, run the development server:
+## Qué incluye
+
+- Login con correo y contraseña, recuperación de contraseña e invitaciones (`/login`, `/auth/confirm`, `/actualizar-clave`).
+- `src/proxy.ts` refresca la sesión y protege todas las rutas.
+- `/ventas`: meta del mes con niveles 80/90/100 %, venta neta (facturas menos notas crédito, sin IVA), venta por día, por marca, por vendedor y por sede. Filtro por mes con `?mes=2026-09`.
+- `GET /api/reportes/ventas?mes=2026-09`: el mismo resumen en JSON, solo con sesión.
+
+Los datos se leen en el servidor con una conexión Postgres de solo lectura (`src/lib/db.ts`). El navegador nunca habla con la base y los esquemas `reportes`, `core` y `siigo` siguen sin exponerse en la API REST.
+
+## Desarrollo local
 
 ```bash
+cp .env.example .env.local   # llenar los valores
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Rol de solo lectura en Supabase
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Correr una vez en el SQL Editor. Cambiar la contraseña antes.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sql
+create role lector_reportes login password 'CAMBIAR' noinherit;
+grant usage on schema reportes, core to lector_reportes;
+grant select on all tables in schema reportes to lector_reportes;
+grant select on core.metas, core.vendedores to lector_reportes;
+alter default privileges in schema reportes grant select on tables to lector_reportes;
+```
 
-## Learn More
+La cadena para `DATABASE_URL` sale de Settings > Database > Connection string > Transaction pooler (puerto 6543), con usuario `lector_reportes.vdksrhiiuaguvdvcsgdy`.
 
-To learn more about Next.js, take a look at the following resources:
+## Supabase Auth
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- URL Configuration: Site URL `https://app.koratti.com.co`. Redirect URLs: `https://app.koratti.com.co/**`, `http://localhost:3000/**` y `https://*-<equipo>.vercel.app/**`.
+- Desactivar el registro público. Los usuarios se crean con "Invite user".
+- Plantillas de correo: en Invite user y Reset password, cambiar el enlace por
+  - `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/actualizar-clave`
+  - `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/actualizar-clave`
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Vercel
 
-## Deploy on Vercel
+1. Importar el repo. Framework Next.js, sin cambios en build.
+2. Variables de entorno (Production y Preview): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `DATABASE_URL`, `NEXT_PUBLIC_SITE_URL=https://app.koratti.com.co`.
+3. Settings > Domains > `app.koratti.com.co`. En el DNS de koratti.com.co: CNAME `app` con el valor que indique Vercel.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Pendiente (fase 2)
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Alertas, chat con IA, tablero de finanzas, shadcn/ui (`npx shadcn@latest init`) y los colores de marca.
