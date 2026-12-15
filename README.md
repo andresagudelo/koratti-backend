@@ -28,6 +28,7 @@ create role lector_reportes login password 'CAMBIAR' noinherit;
 grant usage on schema reportes, core to lector_reportes;
 grant select on all tables in schema reportes to lector_reportes;
 grant select on core.metas, core.vendedores to lector_reportes;
+grant execute on function core.marca_provisional(text, text) to lector_reportes; -- la usan las vistas de reportes
 alter default privileges in schema reportes grant select on tables to lector_reportes;
 ```
 
