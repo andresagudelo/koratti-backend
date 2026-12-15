@@ -8,7 +8,8 @@ export const sql =
   globalForDb.sql ??
   postgres(process.env.DATABASE_URL!, {
     prepare: false,
-    max: 5,
+    max: 1, // una conexión por instancia de función; el pooler reparte
+    connect_timeout: 10,
     idle_timeout: 20,
   });
 

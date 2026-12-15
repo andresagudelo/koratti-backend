@@ -36,49 +36,54 @@ export async function getResumenVentas(mesParam?: string | null): Promise<Resume
   const mes = normalizarMes(mesParam);
   const inicio = `${mes}-01`;
 
-  const [totales, meta, porDia, porMarca, porVendedor, porSede] = await Promise.all([
-    sql`
-      select
-        coalesce(sum(venta_sin_iva), 0)::float8 as neta,
-        coalesce(sum(venta_sin_iva) filter (where tipo_documento = 'factura'), 0)::float8 as bruta,
-        coalesce(-sum(venta_sin_iva) filter (where tipo_documento = 'nota_credito'), 0)::float8 as notas,
-        count(distinct documento_id) filter (where tipo_documento = 'factura')::int as facturas,
-        count(distinct cliente_identificacion) filter (where tipo_documento = 'factura')::int as clientes
+  // Una sola consulta: el pooler de Supabase en modo transacción no tolera varias consultas
+  // encadenadas en la misma conexión (quedan colgadas en ClientRead).
+  const [row] = await sql`
+    with base as (
+      select tipo_documento, documento_id, cliente_identificacion, fecha, marca, vendedor_reporte, sede, venta_sin_iva
       from reportes.ventas_netas_items
-      where mes = ${inicio}::date`,
-    sql`select meta::float8 as meta, niveles from core.metas where mes = ${inicio}::date limit 1`,
-    sql`
-      select to_char(fecha, 'YYYY-MM-DD') as fecha, sum(venta_sin_iva)::float8 as venta
-      from reportes.ventas_netas_items where mes = ${inicio}::date
-      group by fecha order by fecha`,
-    sql`
-      select coalesce(marca, 'Sin marca') as nombre, sum(venta_sin_iva)::float8 as venta
-      from reportes.ventas_netas_items where mes = ${inicio}::date
-      group by 1 order by 2 desc`,
-    sql`
-      select coalesce(vendedor_reporte, 'Sin vendedor') as nombre, sum(venta_sin_iva)::float8 as venta
-      from reportes.ventas_netas_items where mes = ${inicio}::date
-      group by 1 order by 2 desc`,
-    sql`
-      select coalesce(sede, 'Sin sede') as nombre, sum(venta_sin_iva)::float8 as venta
-      from reportes.ventas_netas_items where mes = ${inicio}::date
-      group by 1 order by 2 desc`,
-  ]);
+      where mes = ${inicio}::date
+    )
+    select json_build_object(
+      'neta', coalesce((select sum(venta_sin_iva) from base), 0),
+      'bruta', coalesce((select sum(venta_sin_iva) from base where tipo_documento = 'factura'), 0),
+      'notas', coalesce((select -sum(venta_sin_iva) from base where tipo_documento = 'nota_credito'), 0),
+      'facturas', (select count(distinct documento_id) from base where tipo_documento = 'factura'),
+      'clientes', (select count(distinct cliente_identificacion) from base where tipo_documento = 'factura'),
+      'meta', (select meta from core.metas where mes = ${inicio}::date limit 1),
+      'niveles', (select niveles from core.metas where mes = ${inicio}::date limit 1),
+      'porDia', coalesce((select json_agg(d order by d.fecha) from (
+          select to_char(fecha, 'YYYY-MM-DD') as fecha, sum(venta_sin_iva) as venta from base group by fecha) d), '[]'),
+      'porMarca', coalesce((select json_agg(x order by x.venta desc) from (
+          select coalesce(marca, 'Sin marca') as nombre, sum(venta_sin_iva) as venta from base group by 1) x), '[]'),
+      'porVendedor', coalesce((select json_agg(x order by x.venta desc) from (
+          select coalesce(vendedor_reporte, 'Sin vendedor') as nombre, sum(venta_sin_iva) as venta from base group by 1) x), '[]'),
+      'porSede', coalesce((select json_agg(x order by x.venta desc) from (
+          select coalesce(sede, 'Sin sede') as nombre, sum(venta_sin_iva) as venta from base group by 1) x), '[]')
+    ) as data`;
 
-  const t = totales[0];
-  const m = meta[0];
+  const d = row.data as {
+    neta: number; bruta: number; notas: number; facturas: number; clientes: number;
+    meta: number | null; niveles: number[] | null;
+    porDia: { fecha: string; venta: number }[];
+    porMarca: Fila[]; porVendedor: Fila[]; porSede: Fila[];
+  };
+  const num = (v: unknown) => Number(v ?? 0);
+  const filas = (xs: Fila[]) => xs.map((x) => ({ nombre: x.nombre, venta: num(x.venta) }));
+
   return {
     mes,
-    ventaNeta: t.neta,
-    ventaBruta: t.bruta,
-    notasCredito: t.notas,
-    facturas: t.facturas,
-    clientes: t.clientes,
-    meta: m?.meta ?? META_BASE,
-    niveles: (m?.niveles ?? [0.8, 0.9, 1]).map(Number),
-    porDia: porDia as unknown as ResumenVentas["porDia"],
-    porMarca: porMarca as unknown as Fila[],
-    porVendedor: porVendedor as unknown as Fila[],
-    porSede: porSede as unknown as Fila[],
+    ventaNeta: num(d.neta),
+    ventaBruta: num(d.bruta),
+    notasCredito: num(d.notas),
+    facturas: num(d.facturas),
+    clientes: num(d.clientes),
+    meta: d.meta != null ? num(d.meta) : META_BASE,
+    niveles: (d.niveles ?? [0.8, 0.9, 1]).map(Number),
+    porDia: d.porDia.map((x) => ({ fecha: x.fecha, venta: num(x.venta) })),
+    porMarca: filas(d.porMarca),
+    porVendedor: filas(d.porVendedor),
+    porSede: filas(d.porSede),
   };
 }
+
