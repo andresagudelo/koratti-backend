@@ -1,4 +1,5 @@
 import "server-only";
+import { io } from "next/cache";
 import { sql } from "@/lib/db";
 
 /** Mes en formato YYYY-MM. Por defecto, el mes actual en Bogotá. */
@@ -31,6 +32,7 @@ export type ResumenVentas = {
 
 // Toda la venta se mide neta y sin IVA: facturas menos notas crédito (reportes.ventas_netas_items).
 export async function getResumenVentas(mesParam?: string | null): Promise<ResumenVentas> {
+  await io();
   const mes = normalizarMes(mesParam);
   const inicio = `${mes}-01`;
 
