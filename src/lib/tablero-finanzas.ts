@@ -33,7 +33,7 @@ export type MesFinanzas = {
   /**
    * Salidas del mes (compras de mercancía y gastos, con IVA) por forma de pago:
    * 'Crédito proveedores', 'Otras cuentas por pagar' (las dos son cuentas por pagar) y 'Contado'
-   * (tarjeta, efectivo y documentos sin forma de pago). Es un estimado: el flujo real saldrá de los
+   * (transferencias, tarjeta, efectivo y documentos sin forma de pago). Es un estimado: el flujo real saldrá de los
    * recibos de pago de Siigo.
    */
   salidas_fp: Montos;

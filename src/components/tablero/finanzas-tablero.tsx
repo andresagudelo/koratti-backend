@@ -33,7 +33,7 @@ export function FinanzasTablero({ datos, email }: { datos: DatosFinanzas; email?
           <div className="card">
             <h2>Entradas y salidas por mes <span className="prov">estimado</span></h2>
             <div className="grafico" id="g-flujo" />
-            <p className="nota">Calculado con la facturación del mes, con IVA: ventas de contado y a crédito contra compras y gastos según su forma de pago (contado, otras cuentas por pagar y crédito con proveedores). Los gastos no incluyen los documentos soporte. Cuando carguemos los recibos de caja y de pago queda el flujo real, con el formato que envíe Luisa.</p>
+            <p className="nota">Calculado con la facturación del mes, con IVA: ventas de contado y a crédito contra compras y gastos según su forma de pago (contado, otras cuentas por pagar y crédito con proveedores). Cuando carguemos los recibos de caja y de pago queda el flujo real, con el formato que envíe Luisa.</p>
           </div>
           <div className="card">
             <h2>Compras y ventas por marca <span>sin IVA · meta de compra pendiente</span></h2>
@@ -60,7 +60,7 @@ export function FinanzasTablero({ datos, email }: { datos: DatosFinanzas; email?
 
         <section className="fila f-c">
           <div className="card">
-            <h2>Gastos por concepto <span>facturas de gasto · <span className="prov">no incluye documentos soporte</span></span></h2>
+            <h2>Gastos por concepto <span>documentos soporte y facturas de gasto</span></h2>
             <div className="grafico" id="g-gastos" />
           </div>
           <div className="card">

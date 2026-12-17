@@ -170,7 +170,7 @@ export function montarFinanzas(D: DatosFinanzas): () => void {
   function gFlujo(){
     const L=lienzo('g-flujo'); const {svg,w,h,fs}=L;
     /* Entradas (cobros con IVA): contado y a crédito. Salidas (compras y gastos con IVA) en tres partes:
-       contado real (tarjeta, efectivo y sin forma de pago), otras cuentas por pagar y crédito con proveedores. */
+       contado real (transferencias, tarjeta, efectivo y sin forma de pago), otras cuentas por pagar y crédito con proveedores. */
     const ley=[['#0679b0','Entradas de contado'],['#7fc4e6','Ventas a crédito (por cobrar)'],
       ['#7d8a12','Salidas de contado'],['#a9b81f','Otras cuentas por pagar'],['#d3dd73','Compras a crédito con proveedores']];
     const cols=w<fs*48?2:(w<fs*75?3:5), filasLey=Math.ceil(ley.length/cols);
@@ -196,7 +196,7 @@ export function montarFinanzas(D: DatosFinanzas): () => void {
           conTip(r,L,t,()=>elegir(P===f.mes?'acum':f.mes)); base+=v; }); };
       barra(x0+gw*.17,[[f.contado,'#0679b0',`${mesT}Entradas de contado ${pesos(f.contado)}`],[f.cred,'#7fc4e6',`${mesT}Ventas a crédito ${pesos(f.cred)}`]]);
       const totS=f.sco+f.sot+f.scp, pieS=`<br><small>Salidas del mes ${pesos(totS)}</small>`;
-      barra(x0+gw*.53,[[f.sco,'#7d8a12',`${mesT}Salidas de contado ${pesos(f.sco)}<br><small>tarjeta, efectivo y sin forma de pago</small>${pieS}`],
+      barra(x0+gw*.53,[[f.sco,'#7d8a12',`${mesT}Salidas de contado ${pesos(f.sco)}<br><small>transferencias, tarjeta, efectivo y sin forma de pago</small>${pieS}`],
         [f.sot,'#a9b81f',`${mesT}Otras cuentas por pagar ${pesos(f.sot)}<br><small>sobre todo gastos</small>${pieS}`],
         [f.scp,'#d3dd73',`${mesT}Compras a crédito con proveedores ${pesos(f.scp)}${pieS}`]]);
       txt(svg,x0+gw/2,h-fs*.6,cap(corMes(f.mes)),{'text-anchor':'middle','font-size':fs*.8,fill:'#5b6b77','font-weight':sel?700:400});
@@ -320,7 +320,7 @@ export function montarFinanzas(D: DatosFinanzas): () => void {
     document.getElementById('subtitulo').textContent=`Koratti · ${etiquetaPeriodo()} · datos de Siigo`;
     kpis(A); gMeses(); gFormasPago(A); gFlujo(); gMarcas(A); gCanal(A); gSeg(A); gCat(A); gGastos(A); gProveedores(A); listas(A);
   }
-  document.getElementById('pie').textContent='Venta sin IVA de Siigo menos notas crédito, restadas en el mes de la nota. La meta excluye envíos y apoyo publicitario. Categorías según el catálogo de Koratti en Supabase. Compras y gastos de Siigo; los gastos aún no incluyen los documentos soporte.';
+  document.getElementById('pie').textContent='Venta sin IVA de Siigo menos notas crédito, restadas en el mes de la nota. La meta excluye envíos y apoyo publicitario. Categorías según el catálogo de Koratti en Supabase. Compras, gastos y documentos soporte de Siigo.';
 
 
   let tm;
