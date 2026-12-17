@@ -50,7 +50,7 @@ export function montarFinanzas(D: DatosFinanzas): () => void {
       ms, n: ms.length, sinCompras: ms.filter(m=>!m.con_compras).length,
       bruto: num('bruto'), notas: num('notas'), neta: num('neta'), envios: num('envios'), apoyo: num('apoyo'), meta: num('venta_meta'),
       compras: num('compras_total'), gastos: num('gastos_total'),
-      fp: sumar(ms.map(m=>m.formas_pago)), sfp: sumar(ms.map(m=>m.salidas_fp)),
+      fp: sumar(ms.map(m=>m.formas_pago)),
       cat: sumar(ms.map(m=>m.categorias)), seg: sumar(ms.map(m=>m.segmentos)), canal: sumar(ms.map(m=>m.canales)),
       marcas: sumar(ms.map(m=>m.marcas)), cmarcas: sumar(ms.map(m=>m.compras_grupo)), gastosC: sumar(ms.map(m=>m.gastos)),
       prov: listas('proveedores'), cred: listas('credito_clientes'), catGrupos, catProd, segCat,
@@ -169,24 +169,25 @@ export function montarFinanzas(D: DatosFinanzas): () => void {
 
   function gFlujo(){
     const L=lienzo('g-flujo'); const {svg,w,h,fs}=L;
-    /* Entradas (cobros con IVA): contado y a crédito. Salidas (compras y gastos con IVA) en tres partes:
-       contado real (transferencias, tarjeta, efectivo y sin forma de pago), otras cuentas por pagar y crédito con proveedores. */
-    const ley=[['#0679b0','Entradas de contado'],['#7fc4e6','Ventas a crédito (por cobrar)'],
-      ['#7d8a12','Salidas de contado'],['#a9b81f','Otras cuentas por pagar'],['#d3dd73','Compras a crédito con proveedores']];
-    const cols=w<fs*48?2:(w<fs*75?3:5), filasLey=Math.ceil(ley.length/cols);
+    /* Flujo real (reportes.flujo_caja, por la fecha de cada pago, con IVA).
+       Entradas: ventas de contado y recibos de caja. Salidas: recibos de pago a proveedores y compras de contado. */
+    const ley=[['#0679b0','Ventas de contado'],['#7fc4e6','Recibos de caja'],
+      ['#7d8a12','Pagos a proveedores'],['#a9b81f','Compras de contado']];
+    const cols=w<fs*40?2:4, filasLey=Math.ceil(ley.length/cols);
     const m={l:fs*3.8,r:fs*.6,t:fs*(1+filasLey*1.3),b:fs*2.2};
     const iw=w-m.l-m.r, ih=h-m.t-m.b, ms=D.meses, n=ms.length, gw=iw/n;
     const filas=ms.map(x=>{
-      const fp=x.formas_pago, cred=fp['Crédito']||0;
-      const contado=Object.entries(fp).filter(([k])=>k!=='Crédito'&&k!=='Anticipos aplicados').reduce((s,[,v])=>s+v,0);
-      const sf=x.salidas_fp||{}, sco=sf['Contado']||0, sot=sf['Otras cuentas por pagar']||0, scp=sf['Crédito proveedores']||0;
-      return {mes:x.mes, contado, cred, sco, sot, scp};
+      const fl=x.flujo||{}, md=x.flujo_medios||{entrada:{},salida:{}};
+      return {mes:x.mes, vc:fl['Venta de contado']||0, rc:fl['Recibo de caja']||0,
+        rp:fl['Recibo de pago']||0, cc:fl['Compra de contado']||0, mE:md.entrada||{}, mS:md.salida||{}};
     });
-    const max=Math.max(1,...filas.map(f=>Math.max(f.contado+f.cred,f.sco+f.sot+f.scp)))*1.08;
+    const max=Math.max(1,...filas.map(f=>Math.max(f.vc+f.rc,f.rp+f.cc)))*1.08;
+    /* desglose por medio para el tooltip */
+    const medios=o=>ordenar(o).map(([k,v])=>`${esc(k)} ${pesos(v)}`).join('<br>');
     const Y=v=>m.t+ih-ih*v/max;
     for(let i=0;i<=4;i++){ const v=max*i/4; el('line',{x1:m.l,x2:w-m.r,y1:Y(v),y2:Y(v),stroke:'#eef1f4'},svg);
       txt(svg,m.l-fs*.4,Y(v)+fs*.3,corto(v).replace(' M','M'),{'text-anchor':'end','font-size':fs*.7,fill:'#8a98a3'}); }
-    const cw=(w-fs*.2)/cols; ley.forEach(([c,t],i)=>{ const lx=fs*.2+(i%cols)*cw, ly=fs*.2+Math.floor(i/cols)*fs*1.3; el('rect',{x:lx,y:ly,width:fs*.7,height:fs*.7,rx:2,fill:c},svg); txt(svg,lx+fs*.95,ly+fs*.62,cols<5?t.replace(' (por cobrar)','').replace(' con proveedores',''):t,{'font-size':fs*.7,fill:'#5b6b77'}); });
+    const cw=(w-fs*.2)/cols; ley.forEach(([c,t],i)=>{ const lx=fs*.2+(i%cols)*cw, ly=fs*.2+Math.floor(i/cols)*fs*1.3; el('rect',{x:lx,y:ly,width:fs*.7,height:fs*.7,rx:2,fill:c},svg); txt(svg,lx+fs*.95,ly+fs*.62,t,{'font-size':fs*.7,fill:'#5b6b77'}); });
     filas.forEach((f,i)=>{
       const x0=m.l+i*gw, bw=gw*.3, sel=P!=='acum'&&enPeriodo(f.mes), op=(P==='acum'||sel)?1:.35;
       const mesT=`<b>${cap(nomMes(f.mes))}</b><br>`;
@@ -194,11 +195,12 @@ export function montarFinanzas(D: DatosFinanzas): () => void {
       const barra=(x,partes)=>{ let base=0;
         partes.forEach(([v,c,t])=>{ const r=el('rect',{x,y:Y(base+v),width:bw,height:ih*v/max,fill:c,opacity:op},svg);
           conTip(r,L,t,()=>elegir(P===f.mes?'acum':f.mes)); base+=v; }); };
-      barra(x0+gw*.17,[[f.contado,'#0679b0',`${mesT}Entradas de contado ${pesos(f.contado)}`],[f.cred,'#7fc4e6',`${mesT}Ventas a crédito ${pesos(f.cred)}`]]);
-      const totS=f.sco+f.sot+f.scp, pieS=`<br><small>Salidas del mes ${pesos(totS)}</small>`;
-      barra(x0+gw*.53,[[f.sco,'#7d8a12',`${mesT}Salidas de contado ${pesos(f.sco)}<br><small>transferencias, tarjeta, efectivo y sin forma de pago</small>${pieS}`],
-        [f.sot,'#a9b81f',`${mesT}Otras cuentas por pagar ${pesos(f.sot)}<br><small>sobre todo gastos</small>${pieS}`],
-        [f.scp,'#d3dd73',`${mesT}Compras a crédito con proveedores ${pesos(f.scp)}${pieS}`]]);
+      const pieE=`<br><small>Entradas del mes ${pesos(f.vc+f.rc)}<br>${medios(f.mE)}</small>`;
+      barra(x0+gw*.17,[[f.vc,'#0679b0',`${mesT}Ventas de contado ${pesos(f.vc)}${pieE}`],
+        [f.rc,'#7fc4e6',`${mesT}Recibos de caja ${pesos(f.rc)}<br><small>abonos a facturas a crédito y anticipos</small>${pieE}`]]);
+      const pieS=`<br><small>Salidas del mes ${pesos(f.rp+f.cc)}<br>${medios(f.mS)}</small>`;
+      barra(x0+gw*.53,[[f.rp,'#7d8a12',`${mesT}Pagos a proveedores ${pesos(f.rp)}<br><small>recibos de pago</small>${pieS}`],
+        [f.cc,'#a9b81f',`${mesT}Compras de contado ${pesos(f.cc)}${pieS}`]]);
       txt(svg,x0+gw/2,h-fs*.6,cap(corMes(f.mes)),{'text-anchor':'middle','font-size':fs*.8,fill:'#5b6b77','font-weight':sel?700:400});
     });
   }

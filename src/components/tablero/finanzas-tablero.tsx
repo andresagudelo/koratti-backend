@@ -31,9 +31,9 @@ export function FinanzasTablero({ datos, email }: { datos: DatosFinanzas; email?
 
         <section className="fila f-b">
           <div className="card">
-            <h2>Entradas y salidas por mes <span className="prov">estimado</span></h2>
+            <h2>Entradas y salidas por mes</h2>
             <div className="grafico" id="g-flujo" />
-            <p className="nota">Calculado con la facturación del mes, con IVA: ventas de contado y a crédito contra compras y gastos según su forma de pago (contado, otras cuentas por pagar y crédito con proveedores). Cuando carguemos los recibos de caja y de pago queda el flujo real, con el formato que envíe Luisa.</p>
+            <p className="nota">Plata que entró y salió según la fecha de cada pago en Siigo: ventas de contado, recibos de caja y de pago, y compras de contado. Con IVA. No incluye nómina, impuestos ni gastos bancarios.</p>
           </div>
           <div className="card">
             <h2>Compras y ventas por marca <span>sin IVA · meta de compra pendiente</span></h2>

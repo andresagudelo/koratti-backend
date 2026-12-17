@@ -44,10 +44,11 @@ La cadena para `DATABASE_URL` sale de Settings > Database > Connection string > 
 - Vista `reportes.cobros`: formas de pago de cada factura. El tablero financiero la usa para formas de pago y clientes a crédito.
 - Vista `reportes.clientes_creacion`: fecha de creación en Siigo de cada cliente y sucursal. El tablero financiero la usa para el canal de origen: 444, 555, 666 y 777 son siempre "Código anterior"; 111, 222 y 333 lo son si el cliente se creó antes de `FECHA_CORTE_CODIGOS` (2026-06-01, provisional, en `src/lib/tablero-finanzas.ts`) o si no tiene fecha, y si se creó después se leen con el manual de codificación. El join es por cliente y sucursal (`sucursal_cliente = sucursal`), pre-agregado para no duplicar ventas.
 
-- Vista `reportes.compras_items`: ítems de compras y gastos de Siigo. El tablero financiero toma `clase = 'mercancia'` para compras (por marca y proveedor) y `clase = 'gasto'` para gastos por `concepto_gasto`. Las salidas de la gráfica de entradas y salidas (compras y gastos con IVA) se parten por `forma_pago`: "Otras cuentas por pagar", "Crédito proveedores" (resto de `es_credito`) y "Contado" (transferencias, tarjeta, efectivo y sin forma de pago). Los gastos incluyen las facturas de gasto (FC-2) y los documentos soporte (DS), cargados en Supabase.
+- Vista `reportes.compras_items`: ítems de compras y gastos de Siigo. El tablero financiero toma `clase = 'mercancia'` para compras (por marca y proveedor) y `clase = 'gasto'` para gastos por `concepto_gasto`. Los gastos incluyen las facturas de gasto (FC-2) y los documentos soporte (DS), cargados en Supabase.
+- Vista `reportes.flujo_caja`: plata que entró y salió según la fecha de cada pago en Siigo, con IVA (`valor` positivo). La gráfica "Entradas y salidas por mes" suma `valor` por mes de `fecha`, `sentido` y `origen`, hasta ayer: entradas = "Venta de contado" + "Recibo de caja"; salidas = "Recibo de pago" (pagos a proveedores) + "Compra de contado". Los tooltips muestran el desglose por `medio`. No incluye nómina, impuestos ni gastos bancarios.
 
 ```sql
-grant select on reportes.ventas_tablero_items, reportes.cobros, reportes.compras_items, core.vendedores_reporte to lector_reportes;
+grant select on reportes.ventas_tablero_items, reportes.cobros, reportes.compras_items, reportes.flujo_caja, core.vendedores_reporte to lector_reportes;
 
 create or replace view reportes.clientes_creacion as
 select c.identificacion as cliente_identificacion,
