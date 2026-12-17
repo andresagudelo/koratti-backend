@@ -140,7 +140,10 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
              coalesce(i.marca, 'Accesorios y otros') as marca,
              i.es_envio, i.es_apoyo, i.venta_sin_iva as v
       from reportes.ventas_tablero_items i
-      left join reportes.clientes_creacion cc on cc.cliente_identificacion = i.cliente_identificacion
+      -- una fila por cliente y sucursal (pre-agregada para no duplicar ventas)
+      left join (select cliente_identificacion, sucursal, min(creado_siigo) as creado_siigo
+                 from reportes.clientes_creacion group by 1, 2) cc
+        on cc.cliente_identificacion = i.cliente_identificacion and cc.sucursal = i.sucursal_cliente
       where i.mes >= (select min(mes) from reportes.ventas_tablero_items where tipo_documento = 'factura')
         and i.fecha <= ${corte}::date
     ),

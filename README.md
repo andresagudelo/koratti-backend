@@ -42,19 +42,20 @@ La cadena para `DATABASE_URL` sale de Settings > Database > Connection string > 
 - Tabla `core.vendedores_reporte`: vendedores que se muestran y si tienen meta. La meta general se divide entre los que tienen `tiene_meta = true`.
 
 - Vista `reportes.cobros`: formas de pago de cada factura. El tablero financiero la usa para formas de pago y clientes a crédito.
-- Vista `reportes.clientes_creacion`: fecha de creación de cada cliente en Siigo (la más antigua entre sus sucursales). El tablero financiero la usa para el canal de origen: 444, 555, 666 y 777 son siempre "Código anterior"; 111, 222 y 333 lo son si el cliente se creó antes de `FECHA_CORTE_CODIGOS` (2026-06-01, provisional, en `src/lib/tablero-finanzas.ts`) o si no tiene fecha, y si se creó después se leen con el manual de codificación. El join es por cliente; cuando la vista tenga la columna `sucursal`, unir también por `sucursal_cliente = sucursal`.
+- Vista `reportes.clientes_creacion`: fecha de creación en Siigo de cada cliente y sucursal. El tablero financiero la usa para el canal de origen: 444, 555, 666 y 777 son siempre "Código anterior"; 111, 222 y 333 lo son si el cliente se creó antes de `FECHA_CORTE_CODIGOS` (2026-06-01, provisional, en `src/lib/tablero-finanzas.ts`) o si no tiene fecha, y si se creó después se leen con el manual de codificación. El join es por cliente y sucursal (`sucursal_cliente = sucursal`), pre-agregado para no duplicar ventas.
 
 - Vista `reportes.compras_items`: ítems de compras y gastos de Siigo. El tablero financiero toma `clase = 'mercancia'` para compras (por marca y proveedor) y `clase = 'gasto'` para gastos por `concepto_gasto`. Las salidas de la gráfica de entradas y salidas (compras y gastos con IVA) se parten por `forma_pago`: "Otras cuentas por pagar", "Crédito proveedores" (resto de `es_credito`) y "Contado" (tarjeta, efectivo y sin forma de pago). Los documentos soporte (DS-1) no los entrega la API de Siigo, así que los gastos quedan por debajo del total real.
 
 ```sql
 grant select on reportes.ventas_tablero_items, reportes.cobros, reportes.compras_items, core.vendedores_reporte to lector_reportes;
 
-create view reportes.clientes_creacion as
-select identificacion as cliente_identificacion,
-       min((raw->'metadata'->>'created')::timestamp)::date as creado_siigo
-from siigo.clientes
-where raw->'metadata'->>'created' is not null
-group by identificacion;
+create or replace view reportes.clientes_creacion as
+select c.identificacion as cliente_identificacion,
+       ((c.raw -> 'metadata' ->> 'created')::timestamp)::date as creado_siigo,
+       (c.raw ->> 'branch_office')::integer as sucursal
+from siigo.clientes c
+where c.raw ->> 'branch_office' ~ '^\d+$'
+  and c.raw -> 'metadata' ->> 'created' is not null;
 grant select on reportes.clientes_creacion to lector_reportes;
 ```
 
