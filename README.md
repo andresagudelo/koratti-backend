@@ -41,8 +41,19 @@ La cadena para `DATABASE_URL` sale de Settings > Database > Connection string > 
 - Vista `reportes.ventas_tablero_items`: `ventas_netas_items` más el grupo de inventario de Siigo y las marcas `es_envio` y `es_apoyo`, que se excluyen de la meta.
 - Tabla `core.vendedores_reporte`: vendedores que se muestran y si tienen meta. La meta general se divide entre los que tienen `tiene_meta = true`.
 
+- Vista `reportes.cobros`: formas de pago de cada factura. El tablero financiero la usa para formas de pago y clientes a crédito.
+- Vista `reportes.clientes_creacion`: fecha de creación de cada cliente en Siigo (la más antigua entre sus sucursales). El tablero financiero la usa para el canal de origen: un código de tres dígitos iguales es "Código anterior" solo si el cliente se creó antes del 2026-06-01; si se creó después, se aplica el manual de codificación.
+
 ```sql
-grant select on reportes.ventas_tablero_items, core.vendedores_reporte to lector_reportes;
+grant select on reportes.ventas_tablero_items, reportes.cobros, core.vendedores_reporte to lector_reportes;
+
+create view reportes.clientes_creacion as
+select identificacion as cliente_identificacion,
+       min((raw->'metadata'->>'created')::timestamp)::date as creado_siigo
+from siigo.clientes
+where raw->'metadata'->>'created' is not null
+group by identificacion;
+grant select on reportes.clientes_creacion to lector_reportes;
 ```
 
 ## Supabase Auth

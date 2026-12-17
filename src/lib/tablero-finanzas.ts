@@ -74,24 +74,25 @@ const ORIGENES: Record<string, string> = {
  * Según el manual, la sucursal tiene 3 dígitos: 1.º tipo de cliente (1–6), 2.º origen (1–8),
  * 3.º categoría (1–3). Excepción: 001 = Grupo H, sin origen ni categoría.
  * - 001 → "Grupo H".
- * - Tres dígitos iguales (111, 222, 333…) → "Código anterior": los clientes creados antes de junio
- *   conservan el código viejo. 111, 222 y 333 también son válidos en el manual nuevo, pero el rol de
- *   solo lectura no ve la fecha de creación del cliente para distinguirlos, así que cuentan como anteriores.
+ * - Tres dígitos iguales (111, 222, 333…) de un cliente creado en Siigo antes del 2026-06-01
+ *   → "Código anterior": esos clientes conservan el código viejo, sin origen. Si el cliente se creó
+ *   desde junio, se aplica el manual (111, 222 y 333 también son códigos válidos). Si no se conoce la
+ *   fecha de creación (reportes.clientes_creacion), tres dígitos iguales cuentan como código anterior.
  * - Código de 3 dígitos válido → nombre del origen.
  * - Sin sucursal, o código que no cumple el manual → "Sin dato de origen".
  */
-export function canalOrigen(sucursal: number | null): string {
+export function canalOrigen(sucursal: number | null, creadoAntesDeJunio: boolean | null = null): string {
   if (sucursal === 1) return "Grupo H";
   if (sucursal == null || sucursal < 100 || sucursal > 999) return "Sin dato de origen";
   const [tipo, origen, categoria] = String(sucursal);
-  if (tipo === origen && origen === categoria) return "Código anterior";
+  if (tipo === origen && origen === categoria && creadoAntesDeJunio !== false) return "Código anterior";
   if (!/[1-6]/.test(tipo) || !ORIGENES[origen] || !/[1-3]/.test(categoria)) return "Sin dato de origen";
   return ORIGENES[origen];
 }
 
 type Crudo = {
   tot: { m: string; bruto: unknown; notas: unknown; neta: unknown; envios: unknown; apoyo: unknown; venta_meta: unknown; facturas: unknown }[] | null;
-  cubo: { m: string; suc: number | null; canal: string | null; seg: string; cat: string; v: unknown }[] | null;
+  cubo: { m: string; suc: number | null; antes: boolean | null; seg: string; cat: string; v: unknown }[] | null;
   grupos: { m: string; cat: string; grupo: string; v: unknown }[] | null;
   prod: { m: string; cat: string; item: string; v: unknown }[] | null;
   marcas: { m: string; marca: string; v: unknown }[] | null;
@@ -108,17 +109,20 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
   // Una sola consulta: el pooler de Supabase en modo transacción no tolera consultas encadenadas.
   const [row] = await sql`
     with base as (
-      select to_char(mes, 'YYYY-MM') as m, tipo_documento, documento_id, item_codigo, item,
-             case when es_envio then 'Envíos' when es_apoyo then 'Apoyo publicitario'
-                  else coalesce(categoria, 'Sin categoría') end as cat,
-             coalesce(grupo_siigo, 'Sin grupo') as grupo,
-             coalesce(segmento, 'Sin segmento') as seg,
-             sucursal_cliente as suc, canal_codigo as canal,
-             coalesce(marca, 'Accesorios y otros') as marca,
-             es_envio, es_apoyo, venta_sin_iva as v
-      from reportes.ventas_tablero_items
-      where mes >= (select min(mes) from reportes.ventas_tablero_items where tipo_documento = 'factura')
-        and fecha <= ${corte}::date
+      select to_char(i.mes, 'YYYY-MM') as m, i.tipo_documento, i.documento_id, i.item_codigo, i.item,
+             case when i.es_envio then 'Envíos' when i.es_apoyo then 'Apoyo publicitario'
+                  else coalesce(i.categoria, 'Sin categoría') end as cat,
+             coalesce(i.grupo_siigo, 'Sin grupo') as grupo,
+             coalesce(i.segmento, 'Sin segmento') as seg,
+             i.sucursal_cliente as suc,
+             -- null si no se conoce la fecha de creación del cliente en Siigo
+             (cc.creado_siigo < date '2026-06-01') as antes,
+             coalesce(i.marca, 'Accesorios y otros') as marca,
+             i.es_envio, i.es_apoyo, i.venta_sin_iva as v
+      from reportes.ventas_tablero_items i
+      left join reportes.clientes_creacion cc on cc.cliente_identificacion = i.cliente_identificacion
+      where i.mes >= (select min(mes) from reportes.ventas_tablero_items where tipo_documento = 'factura')
+        and i.fecha <= ${corte}::date
     ),
     cob as (
       select * from reportes.cobros where fecha <= ${corte}::date
@@ -135,7 +139,7 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
                  count(distinct documento_id) filter (where tipo_documento = 'factura') as facturas
           from base group by m order by m) t),
       'cubo', (select json_agg(t) from (
-          select m, suc, canal, seg, cat, sum(v) as v from base group by 1, 2, 3, 4, 5) t),
+          select m, suc, antes, seg, cat, sum(v) as v from base group by 1, 2, 3, 4, 5) t),
       'grupos', (select json_agg(t) from (
           select m, cat, grupo, sum(v) as v from base group by 1, 2, 3) t),
       'prod', (select json_agg(t) from (
@@ -189,7 +193,7 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
   for (const r of d.cubo ?? []) {
     const m = porMes.get(r.m);
     if (!m) continue;
-    const v = n(r.v), canal = canalOrigen(r.suc);
+    const v = n(r.v), canal = canalOrigen(r.suc, r.antes);
     sumar(m.categorias, r.cat, v);
     sumar(m.segmentos, r.seg, v);
     sumar(m.canales, canal, v);
