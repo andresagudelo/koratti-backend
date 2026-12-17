@@ -10,7 +10,7 @@ export const botonKoratti =
 const enlace = "w-full text-[.85rem] font-medium text-k-azul hover:text-k-azul-osc";
 const etiqueta = "block text-[.8rem] font-semibold uppercase tracking-[.04em] text-k-gris";
 
-export function LoginForm({ next }: { next: string }) {
+export function LoginForm({ next, aviso }: { next: string; aviso?: string }) {
   const [modo, setModo] = useState<"login" | "reset">("login");
   const [loginState, loginAction, loginPending] = useActionState<LoginState, FormData>(signIn, {});
   const [resetState, resetAction, resetPending] = useActionState<LoginState, FormData>(resetPassword, {});
@@ -46,6 +46,7 @@ export function LoginForm({ next }: { next: string }) {
         Contraseña
         <input name="password" type="password" required autoComplete="current-password" className={inputKoratti} />
       </label>
+      {aviso && !loginState.error && <p role="status" className="rounded-lg bg-k-fondo px-3 py-2 text-[.85rem] text-k-tinta">{aviso}</p>}
       {loginState.error && <p className="text-[.85rem] text-k-rojo">{loginState.error}</p>}
       <button disabled={loginPending} className={botonKoratti}>
         {loginPending ? "Ingresando..." : "Ingresar"}

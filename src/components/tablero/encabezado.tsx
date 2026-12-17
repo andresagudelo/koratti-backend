@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { signOut } from "@/app/login/actions";
+import { esUsuarioTv } from "@/lib/sesion";
 
 type Props = {
   titulo: string;
@@ -21,9 +22,9 @@ export function Encabezado({ titulo, activo, email, children }: Props) {
         <Link className={`tab ${activo === "ventas" ? "on" : ""}`} href="/ventas" aria-current={activo === "ventas" ? "page" : undefined}>
           Ventas
         </Link>
-        <Link className={`tab ${activo === "finanzas" ? "on" : ""}`} href="/finanzas" aria-current={activo === "finanzas" ? "page" : undefined}>
+        {!esUsuarioTv({ email }) && <Link className={`tab ${activo === "finanzas" ? "on" : ""}`} href="/finanzas" aria-current={activo === "finanzas" ? "page" : undefined}>
           Finanzas
-        </Link>
+        </Link>}
       </nav>
       {children}
       <form action={signOut} className="usuario">

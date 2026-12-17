@@ -63,6 +63,12 @@ grant select on reportes.clientes_creacion to lector_reportes;
 
 - URL Configuration: Site URL `https://app.koratti.com.co`. Redirect URLs: `https://app.koratti.com.co/**`, `http://localhost:3000/**` y `https://*-<equipo>.vercel.app/**`.
 - Desactivar el registro público. Los usuarios se crean con "Invite user".
+- Duración de las sesiones: la regla está en la app (`src/lib/sesion.ts`, aplicada en `src/proxy.ts`), porque Supabase solo tiene límites globales.
+  - Las sesiones vencen a los `DURACION_SESION_DIAS` (30) desde que la persona ingresó. El inicio se toma del `timestamp` más antiguo del claim `amr` del JWT; `iat` no sirve porque cambia en cada refresh. Al vencer, se cierra la sesión en ese navegador y se manda a `/login?error=sesion` ("Tu sesión expiró. Ingresa de nuevo."). La API responde 401.
+  - `USUARIOS_SESION_PERMANENTE` (`tv@koratti.com.co`, el Chromecast del TV de ventas) no vence. Esa cuenta solo puede ver `/ventas` (con `?modo=tv`): cualquier otra página la manda a `/ventas?modo=tv`, la API le responde 403 y no ve la pestaña Finanzas. La página de finanzas y la API lo revisan también en el servidor.
+  - Las cookies de `@supabase/ssr` duran 400 días (el máximo del navegador) y se renuevan en cada request; el modo TV recarga cada 30 minutos, así que la sesión de la TV se mantiene.
+  - En Supabase, dejar desactivados "Time-box user sessions" e "Inactivity timeout" (Authentication › Sessions), o ponerlos por encima de lo que necesita la TV, porque esos límites aplican a todas las cuentas.
+  - Si se pierde o se cambia el Chromecast: Authentication › Users › tv@koratti.com.co › cerrar sus sesiones (o cambiarle la contraseña).
 - Plantillas de correo: en Invite user y Reset password, cambiar el enlace por
   - `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=invite&next=/actualizar-clave`
   - `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/actualizar-clave`

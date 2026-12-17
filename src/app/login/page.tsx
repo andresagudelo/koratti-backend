@@ -4,12 +4,14 @@ import { LoginForm } from "./login-form";
 
 export const metadata = { title: "Ingresar · Koratti" };
 
-async function LoginFormConDestino({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
-  const { next } = await searchParams;
-  return <LoginForm next={next ?? "/ventas"} />;
+type Params = { next?: string; error?: string };
+
+async function LoginFormConDestino({ searchParams }: { searchParams: Promise<Params> }) {
+  const { next, error } = await searchParams;
+  return <LoginForm next={next ?? "/ventas"} aviso={error === "sesion" ? "Tu sesión expiró. Ingresa de nuevo." : undefined} />;
 }
 
-export default function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+export default function LoginPage({ searchParams }: { searchParams: Promise<Params> }) {
   return (
     <MarcoKoratti>
       <h1 className="sr-only">Ingresar a Koratti</h1>

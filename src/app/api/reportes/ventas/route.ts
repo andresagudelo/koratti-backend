@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getUser } from "@/lib/supabase/server";
+import { esUsuarioTv } from "@/lib/sesion";
 import { getTableroVentas } from "@/lib/tablero-ventas";
 import { esMesValido } from "@/lib/constantes";
 
@@ -9,6 +10,7 @@ import { esMesValido } from "@/lib/constantes";
 export async function GET(request: NextRequest) {
   const user = await getUser();
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
+  if (esUsuarioTv(user)) return NextResponse.json({ error: "Sin acceso" }, { status: 403 });
 
   const mes = request.nextUrl.searchParams.get("mes");
   if (mes !== null && !esMesValido(mes)) {
