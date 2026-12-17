@@ -54,13 +54,13 @@ export function FinanzasTablero({ datos, email }: { datos: DatosFinanzas; email?
           <div className="card">
             <h2>Ventas por canal de origen <span>clic para ver sus segmentos</span></h2>
             <div className="grafico" id="g-canal" />
-            <p className="nota">Origen según el 2.º dígito de la sucursal (manual de codificación de clientes). Los clientes creados en Siigo antes de junio con código de tres dígitos iguales (111, 333, 666…) conservan el código anterior y no tienen origen; 001 es Grupo H.</p>
+            <p className="nota">Origen según el 2.º dígito de la sucursal (manual de codificación de clientes). Los códigos de tres dígitos iguales son del esquema anterior y no tienen origen: 444 a 777 siempre, y 111, 222 y 333 si el cliente se creó en Siigo antes de junio. 001 y los códigos que empiezan por 7 son Grupo H.</p>
           </div>
         </section>
 
         <section className="fila f-c">
           <div className="card">
-            <h2>Gastos por concepto <span>facturas de gasto · <span className="prov">documentos soporte pendientes de sincronizar</span></span></h2>
+            <h2>Gastos por concepto <span>facturas de gasto · <span className="prov">no incluye documentos soporte</span></span></h2>
             <div className="grafico" id="g-gastos" />
           </div>
           <div className="card">

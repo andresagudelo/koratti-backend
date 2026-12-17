@@ -62,6 +62,12 @@ export function grupoFormaPago(forma: string | null, esCredito: boolean): string
   return f || "Sin forma de pago";
 }
 
+/**
+ * Desde esta fecha los clientes nuevos se codifican con el manual. Provisional: confirmar día exacto con Luisa.
+ * Va como parámetro de la consulta (creado_siigo < FECHA_CORTE_CODIGOS).
+ */
+export const FECHA_CORTE_CODIGOS = "2026-06-01";
+
 /** Orígenes del 2.º dígito de la sucursal (Manual de codificación de clientes de Koratti, v1, nov 2026). */
 const ORIGENES: Record<string, string> = {
   "1": "Mostrador / gestión propia", // también cuando el origen es desconocido
@@ -79,18 +85,22 @@ const ORIGENES: Record<string, string> = {
  * Según el manual, la sucursal tiene 3 dígitos: 1.º tipo de cliente (1–6), 2.º origen (1–8),
  * 3.º categoría (1–3). Excepción: 001 = Grupo H, sin origen ni categoría.
  * - 001 → "Grupo H".
- * - Tres dígitos iguales (111, 222, 333…) de un cliente creado en Siigo antes del 2026-06-01
- *   → "Código anterior": esos clientes conservan el código viejo, sin origen. Si el cliente se creó
- *   desde junio, se aplica el manual (111, 222 y 333 también son códigos válidos). Si no se conoce la
- *   fecha de creación (reportes.clientes_creacion), tres dígitos iguales cuentan como código anterior.
+ * - 444, 555, 666 y 777 (repetidos que el manual no admite) → siempre "Código anterior".
+ * - 111, 222 y 333 → "Código anterior" si el cliente se creó en Siigo antes de FECHA_CORTE_CODIGOS
+ *   o si no se conoce su fecha (reportes.clientes_creacion); si se creó desde esa fecha, se lee con
+ *   el manual, porque también son códigos válidos.
+ * - Otros códigos que empiezan por 7 → "Grupo H", igual que el segmento en la base.
  * - Código de 3 dígitos válido → nombre del origen.
  * - Sin sucursal, o código que no cumple el manual → "Sin dato de origen".
  */
-export function canalOrigen(sucursal: number | null, creadoAntesDeJunio: boolean | null = null): string {
+export function canalOrigen(sucursal: number | null, creadoAntesDelCorte: boolean | null = null): string {
   if (sucursal === 1) return "Grupo H";
   if (sucursal == null || sucursal < 100 || sucursal > 999) return "Sin dato de origen";
   const [tipo, origen, categoria] = String(sucursal);
-  if (tipo === origen && origen === categoria && creadoAntesDeJunio !== false) return "Código anterior";
+  if (tipo === origen && origen === categoria) {
+    if (!["1", "2", "3"].includes(tipo) || creadoAntesDelCorte !== false) return "Código anterior";
+  }
+  if (tipo === "7") return "Grupo H";
   if (!/[1-6]/.test(tipo) || !ORIGENES[origen] || !/[1-3]/.test(categoria)) return "Sin dato de origen";
   return ORIGENES[origen];
 }
@@ -126,7 +136,7 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
              coalesce(i.segmento, 'Sin segmento') as seg,
              i.sucursal_cliente as suc,
              -- null si no se conoce la fecha de creación del cliente en Siigo
-             (cc.creado_siigo < date '2026-06-01') as antes,
+             (cc.creado_siigo < ${FECHA_CORTE_CODIGOS}::date) as antes,
              coalesce(i.marca, 'Accesorios y otros') as marca,
              i.es_envio, i.es_apoyo, i.venta_sin_iva as v
       from reportes.ventas_tablero_items i
