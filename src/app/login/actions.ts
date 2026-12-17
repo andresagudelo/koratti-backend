@@ -2,19 +2,20 @@
 
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/safe-next";
 
 export type LoginState = { error?: string; ok?: string };
 
 export async function signIn(_: LoginState, formData: FormData): Promise<LoginState> {
   const email = String(formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
-  const next = String(formData.get("next") ?? "/ventas");
+  const next = safeNext(formData.get("next"));
 
   const supabase = await createClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { error: "Correo o contraseña incorrectos." };
 
-  redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/ventas");
+  redirect(next);
 }
 
 export async function resetPassword(_: LoginState, formData: FormData): Promise<LoginState> {

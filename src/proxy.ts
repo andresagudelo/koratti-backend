@@ -21,11 +21,15 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  // Refresca la sesión en cada request. No poner código entre createServerClient y getUser.
-  const { data: { user } } = await supabase.auth.getUser();
+  // Refresca la sesión en cada request. No poner código entre createServerClient y getClaims.
+  // getClaims valida la firma del JWT (con las llaves públicas del proyecto si son asimétricas, o
+  // contra Supabase si no) y evita una llamada a Auth en cada request. Las páginas y la API siguen
+  // validando con getUser(), que consulta a Supabase.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims?.sub ? data.claims : null;
 
   const path = request.nextUrl.pathname;
-  const isPublic = PUBLIC_PATHS.some((p) => path.startsWith(p));
+  const isPublic = PUBLIC_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
 
   if (!user && !isPublic) {
     if (path.startsWith("/api/")) {

@@ -6,7 +6,9 @@ Tablero de ventas de Koratti. Next.js 16 (App Router), Supabase Auth y Postgres 
 
 - Login con correo y contraseña, recuperación de contraseña e invitaciones (`/login`, `/auth/confirm`, `/actualizar-clave`).
 - `src/proxy.ts` refresca la sesión y protege todas las rutas.
-- `/ventas`: meta del mes con niveles 80/90/100 %, venta neta (facturas menos notas crédito, sin IVA), venta por día, por marca, por vendedor y por sede. Filtro por mes con `?mes=2026-09`.
+- `/ventas`: tablero de ventas según la especificación v1.0 (meta, ritmo, vendedores, semanas, marcas, productos y día de la semana). Datos en vivo de `reportes.ventas_tablero_items`. `?mes=2026-09` para otro mes y `?modo=tv` para el televisor (sin scroll, se recarga cada 30 minutos).
+- `/finanzas`: tablero financiero. Por ahora usa los datos del prototipo (`src/data/finanzas-prototipo.json`, reportes en Excel de Siigo jun–nov 2026) hasta que compras, gastos y formas de pago estén en Supabase.
+- Festivos de Colombia y días hábiles calculados en `src/lib/calendario.ts`.
 - `GET /api/reportes/ventas?mes=2026-09`: el mismo resumen en JSON, solo con sesión.
 
 Los datos se leen en el servidor con una conexión Postgres de solo lectura (`src/lib/db.ts`). El navegador nunca habla con la base y los esquemas `reportes`, `core` y `siigo` siguen sin exponerse en la API REST.
@@ -33,6 +35,15 @@ alter default privileges in schema reportes grant select on tables to lector_rep
 ```
 
 La cadena para `DATABASE_URL` sale de Settings > Database > Connection string > Transaction pooler (puerto 6543), con usuario `lector_reportes.vdksrhiiuaguvdvcsgdy`.
+
+## Objetos de Supabase que usa el tablero
+
+- Vista `reportes.ventas_tablero_items`: `ventas_netas_items` más el grupo de inventario de Siigo y las marcas `es_envio` y `es_apoyo`, que se excluyen de la meta.
+- Tabla `core.vendedores_reporte`: vendedores que se muestran y si tienen meta. La meta general se divide entre los que tienen `tiene_meta = true`.
+
+```sql
+grant select on reportes.ventas_tablero_items, core.vendedores_reporte to lector_reportes;
+```
 
 ## Supabase Auth
 

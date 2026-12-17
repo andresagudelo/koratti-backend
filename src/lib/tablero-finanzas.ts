@@ -1,0 +1,218 @@
+import "server-only";
+import { io } from "next/cache";
+import { sql } from "@/lib/db";
+import { ayer, hoyBogota } from "@/lib/calendario";
+import { META_BASE } from "@/lib/constantes";
+// Compras, gastos y proveedores todavía no están en Supabase: salen de los reportes en Excel de Siigo
+// (jun–nov 2026). Este archivo solo se lee en el servidor y no trae datos de clientes.
+import comprasGastos from "@/data/finanzas-compras-gastos.json";
+
+// Datos del tablero financiero con la forma que usa finanzas-graficos.ts (especificación v1.0, sección 5).
+// Ventas, formas de pago y crédito salen de Supabase; compras y gastos del archivo provisional.
+
+type Pares = [string, number][];
+type Montos = Record<string, number>;
+
+export type MesFinanzas = {
+  mes: string;
+  bruto: number; notas: number; neta: number; envios: number; apoyo: number; venta_meta: number;
+  facturas: number; ventas_con_iva: number;
+  formas_pago: Montos;
+  categorias: Montos;
+  cat_grupos: Record<string, Montos>;
+  cat_productos: Record<string, Pares>;
+  segmentos: Montos;
+  canales: Montos;
+  seg_cat: Record<string, Montos>;
+  marcas: Montos;
+  /** [canal, segmento, categoría, venta] */
+  cubo: [string, string, string, number][];
+  credito_clientes: Pares;
+  // Provisionales (Excel de Siigo). En meses sin datos van en cero o vacíos.
+  compras_total: number; compras_iva: number;
+  compras_grupo: Montos; compras_fp: Montos;
+  proveedores: Pares;
+  gastos: Montos; gastos_total: number;
+  /** true si el mes tiene compras y gastos cargados */
+  con_compras: boolean;
+};
+
+export type DatosFinanzas = { meses: MesFinanzas[]; meta: number };
+
+type CompraMes = Pick<MesFinanzas, "compras_total" | "compras_iva" | "compras_grupo" | "compras_fp" | "proveedores" | "gastos" | "gastos_total">;
+const COMPRAS = comprasGastos as unknown as Record<string, CompraMes>;
+
+const n = (v: unknown) => Number(v ?? 0);
+const sumar = (o: Montos, k: string, v: number) => { o[k] = (o[k] ?? 0) + v; };
+
+/** Agrupa las formas de pago de Siigo como en la vista aprobada. */
+export function grupoFormaPago(forma: string | null, esCredito: boolean): string {
+  const f = (forma ?? "").trim();
+  if (esCredito) return "Crédito";
+  if (f === "Cuenta bancaria Davivienda") return "Transferencia Davivienda";
+  if (f === "Cuenta bancaria Bancolombia") return "Transferencia Bancolombia";
+  if (/^voutcher/i.test(f)) return "Datáfono";
+  if (["Ventas Digitales MP", "Wompi", "Mercado Pago ecommerce"].includes(f)) return "Pasarelas en línea";
+  if (/^(addi|sistecr[eé]dito|vanti)$/i.test(f)) return "Financieras (Addi, Sistecrédito, Vanti)";
+  return f || "Sin forma de pago";
+}
+
+/**
+ * Canal de origen a partir de la sucursal del cliente en Siigo (cliente_branch_office).
+ * - Códigos de tres dígitos iguales (111, 333, 666…): clientes creados antes de junio, "Código anterior".
+ * - Segundo dígito (canal_codigo) 1: "Mostrador / gestión propia"; 3: "Web orgánica".
+ * - Sin sucursal o menor a 100: "Sin dato de origen".
+ * - Cualquier otro canal_codigo se muestra tal cual ("Canal 2", …) hasta que Koratti lo nombre.
+ * Regla deducida de las cifras del prototipo; falta que Koratti la confirme.
+ */
+export function canalOrigen(sucursal: number | null, canalCodigo: string | null): string {
+  if (sucursal == null || sucursal < 100 || !canalCodigo) return "Sin dato de origen";
+  const s = String(sucursal);
+  if (s.length === 3 && s[0] === s[1] && s[1] === s[2]) return "Código anterior";
+  if (canalCodigo === "1") return "Mostrador / gestión propia";
+  if (canalCodigo === "3") return "Web orgánica";
+  return `Canal ${canalCodigo}`;
+}
+
+type Crudo = {
+  tot: { m: string; bruto: unknown; notas: unknown; neta: unknown; envios: unknown; apoyo: unknown; venta_meta: unknown; facturas: unknown }[] | null;
+  cubo: { m: string; suc: number | null; canal: string | null; seg: string; cat: string; v: unknown }[] | null;
+  grupos: { m: string; cat: string; grupo: string; v: unknown }[] | null;
+  prod: { m: string; cat: string; item: string; v: unknown }[] | null;
+  marcas: { m: string; marca: string; v: unknown }[] | null;
+  fp: { m: string; forma_pago: string | null; credito: boolean; v: unknown }[] | null;
+  cred: { m: string; cliente: string; v: unknown }[] | null;
+  meta: unknown;
+};
+
+export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
+  await io();
+  // Igual que ventas: hasta el día anterior, porque la sincronización con Siigo corre cada noche.
+  const corte = ayer(hoyBogota());
+
+  // Una sola consulta: el pooler de Supabase en modo transacción no tolera consultas encadenadas.
+  const [row] = await sql`
+    with base as (
+      select to_char(mes, 'YYYY-MM') as m, tipo_documento, documento_id, item_codigo, item,
+             case when es_envio then 'Envíos' when es_apoyo then 'Apoyo publicitario'
+                  else coalesce(categoria, 'Sin categoría') end as cat,
+             coalesce(grupo_siigo, 'Sin grupo') as grupo,
+             coalesce(segmento, 'Sin segmento') as seg,
+             sucursal_cliente as suc, canal_codigo as canal,
+             coalesce(marca, 'Accesorios y otros') as marca,
+             es_envio, es_apoyo, venta_sin_iva as v
+      from reportes.ventas_tablero_items
+      where mes >= (select min(mes) from reportes.ventas_tablero_items where tipo_documento = 'factura')
+        and fecha <= ${corte}::date
+    ),
+    cob as (
+      select * from reportes.cobros where fecha <= ${corte}::date
+    )
+    select json_build_object(
+      'tot', (select json_agg(t) from (
+          select m,
+                 sum(v) filter (where tipo_documento = 'factura') as bruto,
+                 -sum(v) filter (where tipo_documento = 'nota_credito') as notas,
+                 sum(v) as neta,
+                 sum(v) filter (where es_envio) as envios,
+                 sum(v) filter (where es_apoyo) as apoyo,
+                 sum(v) filter (where not es_envio and not es_apoyo) as venta_meta,
+                 count(distinct documento_id) filter (where tipo_documento = 'factura') as facturas
+          from base group by m order by m) t),
+      'cubo', (select json_agg(t) from (
+          select m, suc, canal, seg, cat, sum(v) as v from base group by 1, 2, 3, 4, 5) t),
+      'grupos', (select json_agg(t) from (
+          select m, cat, grupo, sum(v) as v from base group by 1, 2, 3) t),
+      'prod', (select json_agg(t) from (
+          select m, cat, item, v from (
+            select m, cat, max(item) as item, sum(v) as v,
+                   row_number() over (partition by m, cat order by sum(v) desc) as rn
+            from base where tipo_documento = 'factura' group by m, cat, item_codigo) x
+          where rn <= 8) t),
+      'marcas', (select json_agg(t) from (
+          select m, marca, sum(v) as v from base where not es_envio and not es_apoyo group by 1, 2) t),
+      'fp', (select json_agg(t) from (
+          select to_char(mes, 'YYYY-MM') as m, forma_pago, bool_or(es_credito) as credito, sum(valor) as v
+          from cob group by 1, 2) t),
+      'cred', (select json_agg(t) from (
+          select m, cliente, v from (
+            select to_char(c.mes, 'YYYY-MM') as m, coalesce(f.cliente, 'Cliente sin nombre') as cliente, sum(c.valor) as v,
+                   row_number() over (partition by c.mes order by sum(c.valor) desc) as rn
+            from cob c
+            left join (
+              select distinct on (documento_id) documento_id, cliente_identificacion, cliente
+              from reportes.ventas_tablero_items where tipo_documento = 'factura'
+            ) f on f.documento_id = c.factura_id
+            where c.es_credito
+            group by c.mes, f.cliente_identificacion, f.cliente) x
+          where rn <= 8) t),
+      'meta', (select meta from core.metas order by mes desc limit 1)
+    ) as data`;
+
+  const d = row?.data as Crudo | undefined;
+  const tot = (d?.tot ?? []).filter((t) => n(t.facturas) > 0);
+  if (!d || tot.length === 0) return null;
+
+  const meses: MesFinanzas[] = tot.map((t) => {
+    const c = COMPRAS[t.m];
+    return {
+      mes: t.m,
+      bruto: n(t.bruto), notas: n(t.notas), neta: n(t.neta), envios: n(t.envios), apoyo: n(t.apoyo),
+      venta_meta: n(t.venta_meta), facturas: n(t.facturas), ventas_con_iva: 0,
+      formas_pago: {}, categorias: {}, cat_grupos: {}, cat_productos: {}, segmentos: {}, canales: {}, seg_cat: {},
+      marcas: {}, cubo: [], credito_clientes: [],
+      compras_total: c?.compras_total ?? 0, compras_iva: c?.compras_iva ?? 0,
+      compras_grupo: c?.compras_grupo ?? {}, compras_fp: c?.compras_fp ?? {},
+      proveedores: c?.proveedores ?? [], gastos: c?.gastos ?? {}, gastos_total: c?.gastos_total ?? 0,
+      con_compras: Boolean(c),
+    };
+  });
+  const porMes = new Map(meses.map((m) => [m.mes, m]));
+
+  // Cubo canal × segmento × categoría: el canal se calcula aquí y se vuelve a sumar.
+  const cubos = new Map<string, Map<string, number>>();
+  for (const r of d.cubo ?? []) {
+    const m = porMes.get(r.m);
+    if (!m) continue;
+    const v = n(r.v), canal = canalOrigen(r.suc, r.canal);
+    sumar(m.categorias, r.cat, v);
+    sumar(m.segmentos, r.seg, v);
+    sumar(m.canales, canal, v);
+    sumar((m.seg_cat[r.seg] ??= {}), r.cat, v);
+    const cubo = cubos.get(r.m) ?? new Map<string, number>();
+    const k = JSON.stringify([canal, r.seg, r.cat]);
+    cubo.set(k, (cubo.get(k) ?? 0) + v);
+    cubos.set(r.m, cubo);
+  }
+  for (const [mes, cubo] of cubos) {
+    porMes.get(mes)!.cubo = [...cubo].map(([k, v]) => [...(JSON.parse(k) as [string, string, string]), v]);
+  }
+
+  for (const r of d.grupos ?? []) {
+    const m = porMes.get(r.m);
+    if (m) sumar((m.cat_grupos[r.cat] ??= {}), r.grupo, n(r.v));
+  }
+  for (const r of d.prod ?? []) {
+    const m = porMes.get(r.m);
+    if (m) (m.cat_productos[r.cat] ??= []).push([r.item, n(r.v)]);
+  }
+  for (const m of meses) for (const c in m.cat_productos) m.cat_productos[c].sort((a, b) => b[1] - a[1]);
+
+  for (const r of d.marcas ?? []) {
+    const m = porMes.get(r.m);
+    if (m) sumar(m.marcas, r.marca, n(r.v));
+  }
+  for (const r of d.fp ?? []) {
+    const m = porMes.get(r.m);
+    if (!m) continue;
+    sumar(m.formas_pago, grupoFormaPago(r.forma_pago, r.credito), n(r.v));
+    m.ventas_con_iva += n(r.v);
+  }
+  for (const r of d.cred ?? []) {
+    const m = porMes.get(r.m);
+    if (m) m.credito_clientes.push([r.cliente, n(r.v)]);
+  }
+  for (const m of meses) m.credito_clientes.sort((a, b) => b[1] - a[1]);
+
+  return { meses, meta: d.meta != null ? n(d.meta) : META_BASE };
+}

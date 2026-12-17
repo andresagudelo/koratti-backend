@@ -3,8 +3,12 @@
 import { useActionState, useState } from "react";
 import { signIn, resetPassword, type LoginState } from "./actions";
 
-const input =
-  "mt-1 w-full rounded-lg border border-zinc-300 px-3 py-2 text-sm outline-none focus:border-zinc-900";
+export const inputKoratti =
+  "mt-1.5 w-full rounded-[10px] border border-k-linea bg-white px-3.5 py-2.5 text-[.95rem] text-k-tinta outline-none transition placeholder:text-k-gris-claro focus:border-k-azul focus:ring-3 focus:ring-k-azul-claro";
+export const botonKoratti =
+  "w-full rounded-full bg-k-azul py-2.5 text-[.95rem] font-semibold text-white transition hover:bg-k-azul-osc disabled:opacity-60";
+const enlace = "w-full text-[.85rem] font-medium text-k-azul hover:text-k-azul-osc";
+const etiqueta = "block text-[.8rem] font-semibold uppercase tracking-[.04em] text-k-gris";
 
 export function LoginForm({ next }: { next: string }) {
   const [modo, setModo] = useState<"login" | "reset">("login");
@@ -14,17 +18,18 @@ export function LoginForm({ next }: { next: string }) {
   if (modo === "reset") {
     return (
       <form action={resetAction} className="mt-6 space-y-4">
-        <label className="block text-sm text-zinc-700">
+        <p className="text-[.9rem] text-k-gris">Te enviamos un enlace para crear una contraseña nueva.</p>
+        <label className={etiqueta}>
           Correo
-          <input name="email" type="email" required autoComplete="email" className={input} />
+          <input name="email" type="email" required autoComplete="email" className={inputKoratti} />
         </label>
-        {resetState.error && <p className="text-sm text-red-600">{resetState.error}</p>}
-        {resetState.ok && <p className="text-sm text-emerald-700">{resetState.ok}</p>}
-        <button disabled={resetPending} className="w-full rounded-lg bg-zinc-900 py-2 text-sm font-medium text-white disabled:opacity-50">
+        {resetState.error && <p className="text-[.85rem] text-k-rojo">{resetState.error}</p>}
+        {resetState.ok && <p className="rounded-lg bg-k-lima-claro px-3 py-2 text-[.85rem] text-[#5f6b0c]">{resetState.ok}</p>}
+        <button disabled={resetPending} className={botonKoratti}>
           {resetPending ? "Enviando..." : "Enviar enlace"}
         </button>
-        <button type="button" onClick={() => setModo("login")} className="w-full text-sm text-zinc-500 hover:text-zinc-900">
-          Volver
+        <button type="button" onClick={() => setModo("login")} className={enlace}>
+          Volver a ingresar
         </button>
       </form>
     );
@@ -33,19 +38,19 @@ export function LoginForm({ next }: { next: string }) {
   return (
     <form action={loginAction} className="mt-6 space-y-4">
       <input type="hidden" name="next" value={next} />
-      <label className="block text-sm text-zinc-700">
+      <label className={etiqueta}>
         Correo
-        <input name="email" type="email" required autoComplete="email" className={input} />
+        <input name="email" type="email" required autoComplete="email" className={inputKoratti} />
       </label>
-      <label className="block text-sm text-zinc-700">
+      <label className={etiqueta}>
         Contraseña
-        <input name="password" type="password" required autoComplete="current-password" className={input} />
+        <input name="password" type="password" required autoComplete="current-password" className={inputKoratti} />
       </label>
-      {loginState.error && <p className="text-sm text-red-600">{loginState.error}</p>}
-      <button disabled={loginPending} className="w-full rounded-lg bg-zinc-900 py-2 text-sm font-medium text-white disabled:opacity-50">
+      {loginState.error && <p className="text-[.85rem] text-k-rojo">{loginState.error}</p>}
+      <button disabled={loginPending} className={botonKoratti}>
         {loginPending ? "Ingresando..." : "Ingresar"}
       </button>
-      <button type="button" onClick={() => setModo("reset")} className="w-full text-sm text-zinc-500 hover:text-zinc-900">
+      <button type="button" onClick={() => setModo("reset")} className={enlace}>
         Olvidé mi contraseña
       </button>
     </form>

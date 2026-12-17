@@ -9,6 +9,9 @@ export const sql =
   postgres(process.env.DATABASE_URL!, {
     prepare: false,
     max: 1, // una conexión por instancia de función; el pooler reparte
+    // El pooler de transacciones de Supabase deja colgadas las consultas encadenadas (pipelining)
+    // en la misma conexión hasta el statement timeout. Una a la vez.
+    max_pipeline: 1,
     connect_timeout: 10,
     idle_timeout: 20,
   });

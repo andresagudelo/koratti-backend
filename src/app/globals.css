@@ -1,26 +1,28 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
+/* Colores de marca Koratti (especificación de tableros, sección 3.1) */
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-k-azul: #0679b0;
+  --color-k-azul-osc: #0b4f7a;
+  --color-k-azul-claro: #e3f1f9;
+  --color-k-lima: #a9b81f;
+  --color-k-lima-claro: #f1f5d4;
+  --color-k-tinta: #1b2a35;
+  --color-k-gris: #5b6b77;
+  --color-k-gris-claro: #8a98a3;
+  --color-k-linea: #e3e8ec;
+  --color-k-fondo: #f2f5f8;
+  --color-k-rojo: #c0392b;
+  --font-sans: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  font-size: clamp(14px, 0.8vw, 26px);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: #f2f5f8;
+  color: #1b2a35;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
