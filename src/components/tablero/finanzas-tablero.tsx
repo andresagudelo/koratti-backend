@@ -63,7 +63,7 @@ export function FinanzasTablero({ datos, email, provisional }: { datos: DatosFin
           <div className="card">
             <h2>Ventas por canal de origen <span>clic para ver sus segmentos</span></h2>
             <div className="grafico" id="g-canal" />
-            <p className="nota">Los clientes creados antes de junio conservan el código anterior (111, 333, 666…) y no tienen origen.</p>
+            <p className="nota">Origen según el 2.º dígito de la sucursal (manual de codificación de clientes). Los códigos de tres dígitos iguales (111, 333, 666…) son el código anterior, sin origen; 001 es Grupo H.</p>
           </div>
         </section>
 

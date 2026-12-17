@@ -57,21 +57,36 @@ export function grupoFormaPago(forma: string | null, esCredito: boolean): string
   return f || "Sin forma de pago";
 }
 
+/** Orígenes del 2.º dígito de la sucursal (Manual de codificación de clientes de Koratti, v1, nov 2026). */
+const ORIGENES: Record<string, string> = {
+  "1": "Mostrador / gestión propia", // también cuando el origen es desconocido
+  "2": "Pauta Google",
+  "3": "Página web orgánica",
+  "4": "Redes sociales",
+  "5": "Feria / evento",
+  "6": "Referido de aliado experto",
+  "7": "Referido de otro cliente",
+  "8": "Servillio",
+};
+
 /**
  * Canal de origen a partir de la sucursal del cliente en Siigo (cliente_branch_office).
- * - Códigos de tres dígitos iguales (111, 333, 666…): clientes creados antes de junio, "Código anterior".
- * - Segundo dígito (canal_codigo) 1: "Mostrador / gestión propia"; 3: "Web orgánica".
- * - Sin sucursal o menor a 100: "Sin dato de origen".
- * - Cualquier otro canal_codigo se muestra tal cual ("Canal 2", …) hasta que Koratti lo nombre.
- * Regla deducida de las cifras del prototipo; falta que Koratti la confirme.
+ * Según el manual, la sucursal tiene 3 dígitos: 1.º tipo de cliente (1–6), 2.º origen (1–8),
+ * 3.º categoría (1–3). Excepción: 001 = Grupo H, sin origen ni categoría.
+ * - 001 → "Grupo H".
+ * - Tres dígitos iguales (111, 222, 333…) → "Código anterior": los clientes creados antes de junio
+ *   conservan el código viejo. 111, 222 y 333 también son válidos en el manual nuevo, pero el rol de
+ *   solo lectura no ve la fecha de creación del cliente para distinguirlos, así que cuentan como anteriores.
+ * - Código de 3 dígitos válido → nombre del origen.
+ * - Sin sucursal, o código que no cumple el manual → "Sin dato de origen".
  */
-export function canalOrigen(sucursal: number | null, canalCodigo: string | null): string {
-  if (sucursal == null || sucursal < 100 || !canalCodigo) return "Sin dato de origen";
-  const s = String(sucursal);
-  if (s.length === 3 && s[0] === s[1] && s[1] === s[2]) return "Código anterior";
-  if (canalCodigo === "1") return "Mostrador / gestión propia";
-  if (canalCodigo === "3") return "Web orgánica";
-  return `Canal ${canalCodigo}`;
+export function canalOrigen(sucursal: number | null): string {
+  if (sucursal === 1) return "Grupo H";
+  if (sucursal == null || sucursal < 100 || sucursal > 999) return "Sin dato de origen";
+  const [tipo, origen, categoria] = String(sucursal);
+  if (tipo === origen && origen === categoria) return "Código anterior";
+  if (!/[1-6]/.test(tipo) || !ORIGENES[origen] || !/[1-3]/.test(categoria)) return "Sin dato de origen";
+  return ORIGENES[origen];
 }
 
 type Crudo = {
@@ -174,7 +189,7 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
   for (const r of d.cubo ?? []) {
     const m = porMes.get(r.m);
     if (!m) continue;
-    const v = n(r.v), canal = canalOrigen(r.suc, r.canal);
+    const v = n(r.v), canal = canalOrigen(r.suc);
     sumar(m.categorias, r.cat, v);
     sumar(m.segmentos, r.seg, v);
     sumar(m.canales, canal, v);
