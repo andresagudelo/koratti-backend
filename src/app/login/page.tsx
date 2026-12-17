@@ -12,8 +12,8 @@ async function LoginFormConDestino({ searchParams }: { searchParams: Promise<{ n
 export default function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   return (
     <MarcoKoratti>
-      <h1 className="mt-6 text-center text-[1.35rem] font-bold text-k-tinta">Tableros de Koratti</h1>
-      <p className="mt-1 text-center text-[.9rem] text-k-gris">Ingresa con tu correo y contraseña</p>
+      <h1 className="sr-only">Ingresar a Koratti</h1>
+      <p className="mt-5 text-center text-[.9rem] text-k-gris">Ingresa con tu correo y contraseña</p>
       <Suspense fallback={<LoginForm next="/ventas" />}>
         <LoginFormConDestino searchParams={searchParams} />
       </Suspense>
