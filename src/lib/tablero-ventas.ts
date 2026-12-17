@@ -2,7 +2,7 @@ import "server-only";
 import { io } from "next/cache";
 import { sql } from "@/lib/db";
 import { ayer, diasHabiles, hoyBogota } from "@/lib/calendario";
-import { META_BASE, NIVELES_BASE, VENDEDOR_POR_DEFECTO, esMesValido } from "@/lib/constantes";
+import { META_BASE, META_VENDEDOR_2026, NIVELES_BASE, VENDEDORES_SIN_META, VENDEDOR_POR_DEFECTO, esMesValido } from "@/lib/constantes";
 
 // Datos del tablero de ventas con la misma forma que usa el prototipo (ventas/index.html).
 // Reglas: especificación de tableros v1.0, secciones 2 y 4.
@@ -105,9 +105,15 @@ export async function getTableroVentas(mesParam?: string | null): Promise<DatosV
   if (!d || d.dias.length === 0) return null;
 
   const meta = d.meta?.meta != null ? n(d.meta.meta) : META_BASE;
-  const conMeta = d.vend_meta.filter((v) => v.tiene_meta);
-  const metasVendedor = Object.fromEntries(conMeta.map((v) => [v.nombre, meta / conMeta.length]));
-  const orden = new Map(d.vend_meta.map((v) => [v.nombre, v.orden]));
+  // Metas por vendedor: fijas en 2026 (META_VENDEDOR_2026) para quien tiene meta. core.vendedores_reporte
+  // dice quién la tiene y el orden, pero tiene RLS sin políticas y lector_reportes la lee vacía; en ese
+  // caso todos los vendedores tienen meta salvo VENDEDORES_SIN_META, que van al final.
+  const nombres = d.vendedores.map((v) => String(v.vendedor));
+  const vendMeta = d.vend_meta.length
+    ? d.vend_meta
+    : nombres.map((nombre) => ({ nombre, tiene_meta: !VENDEDORES_SIN_META.includes(nombre), orden: VENDEDORES_SIN_META.includes(nombre) ? 99 : 1 }));
+  const metasVendedor = Object.fromEntries(vendMeta.filter((v) => v.tiene_meta).map((v) => [v.nombre, META_VENDEDOR_2026]));
+  const orden = new Map(vendMeta.map((v) => [v.nombre, v.orden]));
 
   const dias = d.dias.map((x) => ({ fecha: String(x.fecha), venta: n(x.venta), facturas: n(x.facturas) }));
   const ventaDia = new Map(dias.map((x) => [x.fecha, x.venta]));
@@ -155,7 +161,7 @@ export async function getTableroVentas(mesParam?: string | null): Promise<DatosV
     dias,
     vendedores: d.vendedores
       .map((v) => ({ vendedor: String(v.vendedor), venta: n(v.venta), facturas: n(v.facturas), incluye: v.vendedor === VENDEDOR_POR_DEFECTO ? ((v.incluye as string | null) ?? undefined) : undefined }))
-      .sort((a, b) => (orden.get(a.vendedor) ?? 99) - (orden.get(b.vendedor) ?? 99)),
+      .sort((a, b) => (orden.get(a.vendedor) ?? 99) - (orden.get(b.vendedor) ?? 99) || a.vendedor.localeCompare(b.vendedor, "es")),
     marcas,
     productos: d.productos.map((p) => ({ item: String(p.item), marca: String(p.marca), unidades: n(p.unidades), venta: n(p.venta) })),
     semana,

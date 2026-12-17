@@ -249,7 +249,7 @@ export function montarVentas(D: DatosVentas): () => void {
       const r1=el('rect',{x:lw,y:by,width:Math.max(3,bw*d.venta/max),height:bh,rx:5,fill:col},svg);
       conTip(r1,L,`<b>${esc(d.vendedor)}</b><br>Vendido ${pesos(d.venta)}${meta?`<br>Meta ${pesos(meta)} · ${pct(d.venta,meta)}<br>${d.venta>=meta?'Meta cumplida':(M.mes_cerrado?'Faltó ':'Falta ')+pesos(meta-d.venta)}`:'<br>Meta por definir'}<br>${d.facturas} facturas${d.incluye?'<br><small>Incluye: '+esc(d.incluye)+'</small>':''}`);
       el('text',{x:w-vw+fs*.6,y:by+bh*.72,'font-size':fs*1.05,'font-weight':700,fill:meta?col:'#5b6b77'},svg).textContent=meta?pct(d.venta,meta):'Sin meta';
-      el('text',{x:lw,y:by+bh+fs*1.15,'font-size':fs*.72,fill:'#5b6b77'},svg).textContent = meta ? `${corto(d.venta)} de ${corto(meta)}` : `${corto(d.venta)} · meta de e-commerce por definir`;
+      el('text',{x:lw,y:by+bh+fs*1.15,'font-size':fs*.72,fill:'#5b6b77'},svg).textContent = meta ? `${corto(d.venta)} de ${corto(meta)}` : `${corto(d.venta)} · ${/^e-?commerce$/i.test(d.vendedor)?'meta de e-commerce':'meta'} por definir`;
     });
   }
 

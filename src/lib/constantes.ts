@@ -3,6 +3,15 @@
 /** Meta general acordada con Koratti cuando el mes no tiene fila en core.metas. */
 export const META_BASE = 700_000_000;
 
+/**
+ * Meta mensual fija de cada vendedor con meta en 2026 (no se divide la meta general).
+ * En 2027 se define dónde van las metas por vendedor en la base.
+ */
+export const META_VENDEDOR_2026 = 350_000_000;
+
+/** Grupos de reporte sin meta propia (se muestran al final, "Sin meta"). */
+export const VENDEDORES_SIN_META = ["Ecommerce"];
+
 /** Niveles de la meta cuando core.metas no los define. */
 export const NIVELES_BASE = [0.8, 0.9, 1];
 
