@@ -313,7 +313,7 @@ export function montarFinanzas(D: DatosFinanzas): () => void {
     document.getElementById('subtitulo').textContent=`Koratti · ${etiquetaPeriodo()} · datos de Siigo`;
     kpis(A); gMeses(); gFormasPago(A); gFlujo(); gMarcas(A); gCanal(A); gSeg(A); gCat(A); gGastos(A); gProveedores(A); listas(A);
   }
-  document.getElementById('pie').textContent='Venta sin IVA de Siigo menos notas crédito, restadas en el mes de la nota. La meta excluye envíos y apoyo publicitario. Categorías según el catálogo de Koratti en Supabase. Compras, gastos y proveedores: reportes en Excel de Siigo (jun–nov), provisionales.';
+  document.getElementById('pie').textContent='Venta sin IVA de Siigo menos notas crédito, restadas en el mes de la nota. La meta excluye envíos y apoyo publicitario. Categorías según el catálogo de Koratti en Supabase. Compras y gastos de Siigo; los gastos aún no incluyen los documentos soporte.';
 
 
   let tm;

@@ -22,7 +22,5 @@ async function Finanzas() {
   if (!datos) {
     return <div className="app"><div className="sin-datos">Sin datos de ventas para mostrar</div></div>;
   }
-  // Ventas, formas de pago y crédito vienen de Supabase. Compras y gastos aún no están cargados
-  // (especificación, sección 7): salen de los reportes en Excel de Siigo de jun–nov 2026.
-  return <FinanzasTablero datos={datos} email={user.email} provisional="Compras y gastos provisionales · reportes de Siigo jun–nov" />;
+  return <FinanzasTablero datos={datos} email={user.email} />;
 }

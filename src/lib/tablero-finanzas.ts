@@ -3,12 +3,10 @@ import { io } from "next/cache";
 import { sql } from "@/lib/db";
 import { ayer, hoyBogota } from "@/lib/calendario";
 import { META_BASE } from "@/lib/constantes";
-// Compras, gastos y proveedores todavía no están en Supabase: salen de los reportes en Excel de Siigo
-// (jun–nov 2026). Este archivo solo se lee en el servidor y no trae datos de clientes.
-import comprasGastos from "@/data/finanzas-compras-gastos.json";
 
 // Datos del tablero financiero con la forma que usa finanzas-graficos.ts (especificación v1.0, sección 5).
-// Ventas, formas de pago y crédito salen de Supabase; compras y gastos del archivo provisional.
+// Todo sale de Supabase: ventas de reportes.ventas_tablero_items, formas de pago y crédito de
+// reportes.cobros, y compras, gastos y proveedores de reportes.compras_items.
 
 type Pares = [string, number][];
 type Montos = Record<string, number>;
@@ -28,19 +26,21 @@ export type MesFinanzas = {
   /** [canal, segmento, categoría, venta] */
   cubo: [string, string, string, number][];
   credito_clientes: Pares;
-  // Provisionales (Excel de Siigo). En meses sin datos van en cero o vacíos.
+  /** Compras de mercancía (clase 'mercancia'), sin IVA, y su IVA. */
   compras_total: number; compras_iva: number;
-  compras_grupo: Montos; compras_fp: Montos;
+  /** Compras sin IVA por marca, con los mismos nombres de marca que ventas. */
+  compras_grupo: Montos;
+  /** Compras de mercancía con IVA: 'Crédito proveedores' o 'Contado'. */
+  compras_fp: Montos;
+  /** Principales proveedores de mercancía, sin IVA. */
   proveedores: Pares;
+  /** Gastos (clase 'gasto') sin IVA por concepto. */
   gastos: Montos; gastos_total: number;
-  /** true si el mes tiene compras y gastos cargados */
+  /** true si el mes tiene compras o gastos */
   con_compras: boolean;
 };
 
 export type DatosFinanzas = { meses: MesFinanzas[]; meta: number };
-
-type CompraMes = Pick<MesFinanzas, "compras_total" | "compras_iva" | "compras_grupo" | "compras_fp" | "proveedores" | "gastos" | "gastos_total">;
-const COMPRAS = comprasGastos as unknown as Record<string, CompraMes>;
 
 const n = (v: unknown) => Number(v ?? 0);
 const sumar = (o: Montos, k: string, v: number) => { o[k] = (o[k] ?? 0) + v; };
@@ -98,6 +98,11 @@ type Crudo = {
   marcas: { m: string; marca: string; v: unknown }[] | null;
   fp: { m: string; forma_pago: string | null; credito: boolean; v: unknown }[] | null;
   cred: { m: string; cliente: string; v: unknown }[] | null;
+  compras: { m: string; total: unknown; iva: unknown; gastos: unknown }[] | null;
+  cgrupo: { m: string; marca: string; v: unknown }[] | null;
+  cfp: { m: string; credito: boolean; v: unknown }[] | null;
+  prov: { m: string; proveedor: string; v: unknown }[] | null;
+  gastos: { m: string; concepto: string; v: unknown }[] | null;
   meta: unknown;
 };
 
@@ -126,6 +131,16 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
     ),
     cob as (
       select * from reportes.cobros where fecha <= ${corte}::date
+    ),
+    comp as (
+      select to_char(mes, 'YYYY-MM') as m, clase, es_credito, proveedor_identificacion,
+             coalesce(proveedor, 'Proveedor sin nombre') as proveedor,
+             coalesce(marca, 'Accesorios y otros') as marca,
+             coalesce(concepto_gasto, 'Otros gastos') as concepto,
+             valor_sin_iva, iva, valor_con_iva
+      from reportes.compras_items
+      where mes >= (select min(mes) from reportes.ventas_tablero_items where tipo_documento = 'factura')
+        and fecha <= ${corte}::date
     )
     select json_build_object(
       'tot', (select json_agg(t) from (
@@ -165,6 +180,24 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
             where c.es_credito
             group by c.mes, f.cliente_identificacion, f.cliente) x
           where rn <= 8) t),
+      'compras', (select json_agg(t) from (
+          select m,
+                 sum(valor_sin_iva) filter (where clase = 'mercancia') as total,
+                 sum(iva) filter (where clase = 'mercancia') as iva,
+                 sum(valor_sin_iva) filter (where clase = 'gasto') as gastos
+          from comp group by m) t),
+      'cgrupo', (select json_agg(t) from (
+          select m, marca, sum(valor_sin_iva) as v from comp where clase = 'mercancia' group by 1, 2) t),
+      'cfp', (select json_agg(t) from (
+          select m, es_credito as credito, sum(valor_con_iva) as v from comp where clase = 'mercancia' group by 1, 2) t),
+      'prov', (select json_agg(t) from (
+          select m, proveedor, v from (
+            select m, max(proveedor) as proveedor, sum(valor_sin_iva) as v,
+                   row_number() over (partition by m order by sum(valor_sin_iva) desc) as rn
+            from comp where clase = 'mercancia' group by m, proveedor_identificacion, proveedor) x
+          where rn <= 15) t),
+      'gastos', (select json_agg(t) from (
+          select m, concepto, sum(valor_sin_iva) as v from comp where clase = 'gasto' group by 1, 2) t),
       'meta', (select meta from core.metas order by mes desc limit 1)
     ) as data`;
 
@@ -172,21 +205,40 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
   const tot = (d?.tot ?? []).filter((t) => n(t.facturas) > 0);
   if (!d || tot.length === 0) return null;
 
+  const compras = new Map((d.compras ?? []).map((c) => [c.m, c]));
   const meses: MesFinanzas[] = tot.map((t) => {
-    const c = COMPRAS[t.m];
+    const c = compras.get(t.m);
+    const comprasTotal = n(c?.total), gastosTotal = n(c?.gastos);
     return {
       mes: t.m,
       bruto: n(t.bruto), notas: n(t.notas), neta: n(t.neta), envios: n(t.envios), apoyo: n(t.apoyo),
       venta_meta: n(t.venta_meta), facturas: n(t.facturas), ventas_con_iva: 0,
       formas_pago: {}, categorias: {}, cat_grupos: {}, cat_productos: {}, segmentos: {}, canales: {}, seg_cat: {},
       marcas: {}, cubo: [], credito_clientes: [],
-      compras_total: c?.compras_total ?? 0, compras_iva: c?.compras_iva ?? 0,
-      compras_grupo: c?.compras_grupo ?? {}, compras_fp: c?.compras_fp ?? {},
-      proveedores: c?.proveedores ?? [], gastos: c?.gastos ?? {}, gastos_total: c?.gastos_total ?? 0,
-      con_compras: Boolean(c),
+      compras_total: comprasTotal, compras_iva: n(c?.iva),
+      compras_grupo: {}, compras_fp: {}, proveedores: [], gastos: {}, gastos_total: gastosTotal,
+      con_compras: comprasTotal !== 0 || gastosTotal !== 0,
     };
   });
   const porMes = new Map(meses.map((m) => [m.mes, m]));
+
+  for (const r of d.cgrupo ?? []) {
+    const m = porMes.get(r.m);
+    if (m) sumar(m.compras_grupo, r.marca, n(r.v));
+  }
+  for (const r of d.cfp ?? []) {
+    const m = porMes.get(r.m);
+    if (m) sumar(m.compras_fp, r.credito ? "Crédito proveedores" : "Contado", n(r.v));
+  }
+  for (const r of d.prov ?? []) {
+    const m = porMes.get(r.m);
+    if (m) m.proveedores.push([r.proveedor, n(r.v)]);
+  }
+  for (const m of meses) m.proveedores.sort((a, b) => b[1] - a[1]);
+  for (const r of d.gastos ?? []) {
+    const m = porMes.get(r.m);
+    if (m) sumar(m.gastos, r.concepto, n(r.v));
+  }
 
   // Cubo canal × segmento × categoría: el canal se calcula aquí y se vuelve a sumar.
   const cubos = new Map<string, Map<string, number>>();

@@ -5,22 +5,13 @@ import type { DatosFinanzas } from "@/lib/tablero-finanzas";
 import { montarFinanzas } from "./finanzas-graficos";
 import { Encabezado } from "./encabezado";
 
-export function FinanzasTablero({ datos, email, provisional }: { datos: DatosFinanzas; email?: string; provisional?: string }) {
+export function FinanzasTablero({ datos, email }: { datos: DatosFinanzas; email?: string }) {
   useEffect(() => montarFinanzas(datos), [datos]);
 
   return (
     <div className="tf">
       <div className="app">
-        <Encabezado titulo="Tablero financiero" activo="finanzas" email={email}>
-          {provisional && (
-            <div className="filtros">
-              <div className="chip" title="Las ventas, las formas de pago y el crédito ya salen de Supabase. Compras, gastos y proveedores se reemplazan cuando estén cargados en Supabase">
-
-                <span className="prov">{provisional}</span>
-              </div>
-            </div>
-          )}
-        </Encabezado>
+        <Encabezado titulo="Tablero financiero" activo="finanzas" email={email} />
 
         <nav className="periodos" id="periodos" aria-label="Periodo" />
 
@@ -69,7 +60,7 @@ export function FinanzasTablero({ datos, email, provisional }: { datos: DatosFin
 
         <section className="fila f-c">
           <div className="card">
-            <h2>Gastos por concepto <span>documentos soporte y facturas de gasto</span></h2>
+            <h2>Gastos por concepto <span>facturas de gasto · <span className="prov">documentos soporte pendientes de sincronizar</span></span></h2>
             <div className="grafico" id="g-gastos" />
           </div>
           <div className="card">
