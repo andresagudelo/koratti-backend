@@ -44,7 +44,7 @@ La cadena para `DATABASE_URL` sale de Settings > Database > Connection string > 
 - Vista `reportes.cobros`: formas de pago de cada factura. El tablero financiero la usa para formas de pago y clientes a crédito.
 - Vista `reportes.clientes_creacion`: fecha de creación de cada cliente en Siigo (la más antigua entre sus sucursales). El tablero financiero la usa para el canal de origen: un código de tres dígitos iguales es "Código anterior" solo si el cliente se creó antes del 2026-06-01; si se creó después, se aplica el manual de codificación.
 
-- Vista `reportes.compras_items`: ítems de compras y gastos de Siigo. El tablero financiero toma `clase = 'mercancia'` para compras (por marca, proveedor y forma de pago: `es_credito` → "Crédito proveedores", si no "Contado") y `clase = 'gasto'` para gastos por `concepto_gasto`. Los documentos soporte todavía no se sincronizan, así que los gastos quedan por debajo del total real.
+- Vista `reportes.compras_items`: ítems de compras y gastos de Siigo. El tablero financiero toma `clase = 'mercancia'` para compras (por marca y proveedor) y `clase = 'gasto'` para gastos por `concepto_gasto`. Las salidas de la gráfica de entradas y salidas (compras y gastos con IVA) se parten por `forma_pago`: "Otras cuentas por pagar", "Crédito proveedores" (resto de `es_credito`) y "Contado" (tarjeta, efectivo y sin forma de pago). Los documentos soporte (DS-1) no los entrega la API de Siigo, así que los gastos quedan por debajo del total real.
 
 ```sql
 grant select on reportes.ventas_tablero_items, reportes.cobros, reportes.compras_items, core.vendedores_reporte to lector_reportes;

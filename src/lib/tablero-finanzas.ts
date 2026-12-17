@@ -30,8 +30,13 @@ export type MesFinanzas = {
   compras_total: number; compras_iva: number;
   /** Compras sin IVA por marca, con los mismos nombres de marca que ventas. */
   compras_grupo: Montos;
-  /** Compras de mercancía con IVA: 'Crédito proveedores' o 'Contado'. */
-  compras_fp: Montos;
+  /**
+   * Salidas del mes (compras de mercancía y gastos, con IVA) por forma de pago:
+   * 'Crédito proveedores', 'Otras cuentas por pagar' (las dos son cuentas por pagar) y 'Contado'
+   * (tarjeta, efectivo y documentos sin forma de pago). Es un estimado: el flujo real saldrá de los
+   * recibos de pago de Siigo.
+   */
+  salidas_fp: Montos;
   /** Principales proveedores de mercancía, sin IVA. */
   proveedores: Pares;
   /** Gastos (clase 'gasto') sin IVA por concepto. */
@@ -100,7 +105,7 @@ type Crudo = {
   cred: { m: string; cliente: string; v: unknown }[] | null;
   compras: { m: string; total: unknown; iva: unknown; gastos: unknown }[] | null;
   cgrupo: { m: string; marca: string; v: unknown }[] | null;
-  cfp: { m: string; credito: boolean; v: unknown }[] | null;
+  sfp: { m: string; grupo: string; v: unknown }[] | null;
   prov: { m: string; proveedor: string; v: unknown }[] | null;
   gastos: { m: string; concepto: string; v: unknown }[] | null;
   meta: unknown;
@@ -133,7 +138,7 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
       select * from reportes.cobros where fecha <= ${corte}::date
     ),
     comp as (
-      select to_char(mes, 'YYYY-MM') as m, clase, es_credito, proveedor_identificacion,
+      select to_char(mes, 'YYYY-MM') as m, clase, es_credito, forma_pago, proveedor_identificacion,
              coalesce(proveedor, 'Proveedor sin nombre') as proveedor,
              coalesce(marca, 'Accesorios y otros') as marca,
              coalesce(concepto_gasto, 'Otros gastos') as concepto,
@@ -188,8 +193,13 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
           from comp group by m) t),
       'cgrupo', (select json_agg(t) from (
           select m, marca, sum(valor_sin_iva) as v from comp where clase = 'mercancia' group by 1, 2) t),
-      'cfp', (select json_agg(t) from (
-          select m, es_credito as credito, sum(valor_con_iva) as v from comp where clase = 'mercancia' group by 1, 2) t),
+      'sfp', (select json_agg(t) from (
+          select m,
+                 case when forma_pago = 'Otras cuentas por pagar' then 'Otras cuentas por pagar'
+                      when es_credito then 'Crédito proveedores'
+                      else 'Contado' end as grupo,
+                 sum(valor_con_iva) as v
+          from comp group by 1, 2) t),
       'prov', (select json_agg(t) from (
           select m, proveedor, v from (
             select m, max(proveedor) as proveedor, sum(valor_sin_iva) as v,
@@ -216,7 +226,7 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
       formas_pago: {}, categorias: {}, cat_grupos: {}, cat_productos: {}, segmentos: {}, canales: {}, seg_cat: {},
       marcas: {}, cubo: [], credito_clientes: [],
       compras_total: comprasTotal, compras_iva: n(c?.iva),
-      compras_grupo: {}, compras_fp: {}, proveedores: [], gastos: {}, gastos_total: gastosTotal,
+      compras_grupo: {}, salidas_fp: {}, proveedores: [], gastos: {}, gastos_total: gastosTotal,
       con_compras: comprasTotal !== 0 || gastosTotal !== 0,
     };
   });
@@ -226,9 +236,9 @@ export async function getTableroFinanzas(): Promise<DatosFinanzas | null> {
     const m = porMes.get(r.m);
     if (m) sumar(m.compras_grupo, r.marca, n(r.v));
   }
-  for (const r of d.cfp ?? []) {
+  for (const r of d.sfp ?? []) {
     const m = porMes.get(r.m);
-    if (m) sumar(m.compras_fp, r.credito ? "Crédito proveedores" : "Contado", n(r.v));
+    if (m) sumar(m.salidas_fp, r.grupo, n(r.v));
   }
   for (const r of d.prov ?? []) {
     const m = porMes.get(r.m);
